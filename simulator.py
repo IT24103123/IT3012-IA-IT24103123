@@ -1,17 +1,27 @@
 # simulator.py
-from grid_game import GridHuntGame
-from agent import GreedyGridAgent
+from visual_grid_game import VisualGridHuntGame
+from agent import ModelBasedAgent
 
 def run_grid_hunt():
-    env = GridHuntGame()
-    agent = GreedyGridAgent()
+    # Load the updated environment and our new memory-based agent
+    env = VisualGridHuntGame()
+    agent = ModelBasedAgent()
 
-    print("=== UC Berkeley Style Small Grid Hunt Started ===")
+    print("=== IT3012 Console Simulation Started ===")
+    
     while not env.is_done():
-        percept = env.get_percept(agent)
+        # Fixed: get_percept() no longer takes the 'agent' argument
+        percept = env.get_percept()
+        
+        # Agent decides what to do based on the partial percept
         action = agent.sense_and_act(percept)
-        env.execute_action(agent, action)
-        print(f"Pos: {percept['agent_pos']} | Food Left: {percept['remaining_food']} | Score: {percept['score']}")
+        
+        # Fixed: execute_action() only takes the action string now
+        env.execute_action(action)
+        
+        # Safely print the current status using .get() to avoid KeyErrors
+        # since 'agent_pos' and 'remaining_food' were removed in Practical 02
+        print(f"Action: {action} | Food Here: {percept.get('food_here')} | Score: {percept.get('score')}")
 
     print(f"\nGame Over! Final Score: {env.score} after {env.steps} steps.")
 

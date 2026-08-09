@@ -30,6 +30,7 @@ class SimpleReflexAgent:
         else:
             return 'Left'
 
+
 class ModelBasedAgent:
     """Agent for Practical 2: Maintains internal state to escape loops."""
     
@@ -57,6 +58,7 @@ class ModelBasedAgent:
         self.last_action = action
         
         return action
+
 
 class SearchAgent:
     """Agent for Practical 3: Offline planning using BFS."""

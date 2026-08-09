@@ -2,14 +2,66 @@
 import random
 import tkinter as tk
 
+class SimpleReflexAgent:
+    def sense_and_act(self, percept):
+        if percept.get('food_here'):
+            return 'suck'
+        if percept.get('wall_ahead'):
+            return 'turn_left'
+        return 'move_forward'
+
+class ModelBasedAgent:
+    def __init__(self):
+        self.visited_cells = set()
+        self.pos = (0, 0)
+        self.facing = 'Up'
+        self.last_action = None
+
+    def sense_and_act(self, percept):
+        if self.last_action == 'turn_left':
+            dirs = ['Up', 'Left', 'Down', 'Right']
+            self.facing = dirs[(dirs.index(self.facing) + 1) % 4]
+        elif self.last_action == 'turn_right':
+            dirs = ['Up', 'Right', 'Down', 'Left']
+            self.facing = dirs[(dirs.index(self.facing) + 1) % 4]
+        elif self.last_action == 'move_forward':
+            if self.facing == 'Up': self.pos = (self.pos[0], self.pos[1] + 1)
+            elif self.facing == 'Down': self.pos = (self.pos[0], self.pos[1] - 1)
+            elif self.facing == 'Left': self.pos = (self.pos[0] - 1, self.pos[1])
+            elif self.facing == 'Right': self.pos = (self.pos[0] + 1, self.pos[1])
+
+        self.visited_cells.add(self.pos)
+
+        left_pos = self.pos
+        if self.facing == 'Up': left_pos = (self.pos[0] - 1, self.pos[1])
+        elif self.facing == 'Down': left_pos = (self.pos[0] + 1, self.pos[1])
+        elif self.facing == 'Left': left_pos = (self.pos[0], self.pos[1] - 1)
+        elif self.facing == 'Right': left_pos = (self.pos[0], self.pos[1] + 1)
+
+        left_is_visited = left_pos in self.visited_cells
+
+        if percept.get('food_here'):
+            action = 'suck'
+        elif percept.get('wall_ahead'):
+            if left_is_visited:
+                action = 'turn_right'
+            else:
+                action = 'turn_left'
+        else:
+            action = 'move_forward'
+
+        self.last_action = action
+        return action
+
 
 class VisualGridHuntGame:
     """A flexible Pacman-style grid environment with support for configurable opponents and larger scales."""
 
-    def __init__(self, width=10, height=10, num_food=10, num_opponents=2, custom_walls=None, num_traps=5):
+    def __init__(self, width=10, height=10, num_food=10, num_opponents=2, custom_walls=None):
         self.width = width
         self.height = height
         self.agent_pos = [0, 0]  # Starting position (x, y)
+        self.agent_facing = 'Up'
 
         if custom_walls is not None:
             self.walls = set(custom_walls)
@@ -25,17 +77,16 @@ class VisualGridHuntGame:
             pos_tuple = (fx, fy)
             if pos_tuple != (0, 0) and pos_tuple not in self.walls:
                 self.food_positions.add(pos_tuple)
-                
-        # --- MODIFICATION: Step 2.1 Extending Initialization ---
-        # Declare and populate a toxic trap collection avoiding start, walls, and food
+
+        # Generate toxic traps avoiding walls, agent start, and food
         self.toxic_traps = set()
+        num_traps = 3
         while len(self.toxic_traps) < num_traps:
             tx = random.randint(0, self.width - 1)
             ty = random.randint(0, self.height - 1)
             pos_tuple = (tx, ty)
             if pos_tuple != (0, 0) and pos_tuple not in self.walls and pos_tuple not in self.food_positions:
                 self.toxic_traps.add(pos_tuple)
-        # --------------------------------------------------------
 
         # Generate adversarial opponents
         self.opponents = []
@@ -43,43 +94,53 @@ class VisualGridHuntGame:
             ox = random.randint(0, self.width - 1)
             oy = random.randint(0, self.height - 1)
             op_pos = [ox, oy]
-            if tuple(op_pos) != (0, 0) and tuple(op_pos) not in self.walls and tuple(op_pos) not in self.food_positions and tuple(op_pos) not in self.toxic_traps:
+            if tuple(op_pos) != (0, 0) and tuple(op_pos) not in self.walls and tuple(op_pos) not in self.food_positions:
                 self.opponents.append(op_pos)
 
         self.score = 0
         self.steps = 0
         self.collision = False
 
-  def get_percept(self) -> dict:
+    def get_percept(self) -> dict:
         ax, ay = self.agent_pos
-        
-        # Check immediate adjacent cells for walls or map boundaries
-        wall_up = (ax, ay + 1) in self.walls or ay + 1 >= self.height
-        wall_down = (ax, ay - 1) in self.walls or ay - 1 < 0
-        wall_left = (ax - 1, ay) in self.walls or ax - 1 < 0
-        wall_right = (ax + 1, ay) in self.walls or ax + 1 >= self.width
+        ahead_pos = [ax, ay]
+        if self.agent_facing == 'Up':
+            ahead_pos[1] += 1
+        elif self.agent_facing == 'Down':
+            ahead_pos[1] -= 1
+        elif self.agent_facing == 'Left':
+            ahead_pos[0] -= 1
+        elif self.agent_facing == 'Right':
+            ahead_pos[0] += 1
+            
+        wall_ahead = tuple(ahead_pos) in self.walls or \
+                     ahead_pos[0] < 0 or ahead_pos[0] >= self.width or \
+                     ahead_pos[1] < 0 or ahead_pos[1] >= self.height
         
         return {
-            'food_here': tuple(self.agent_pos) in self.food_positions,
-            'wall_Up': wall_up,
-            'wall_Down': wall_down,
-            'wall_Left': wall_left,
-            'wall_Right': wall_right,
-            'score': self.score
+            'wall_ahead': wall_ahead,
+            'food_here': tuple(self.agent_pos) in self.food_positions
         }
 
     def execute_action(self, action: str):
         self.steps += 1
         new_pos = list(self.agent_pos)
 
-        if action == 'Up':
-            new_pos[1] = min(self.height - 1, new_pos[1] + 1)
-        elif action == 'Down':
-            new_pos[1] = max(0, new_pos[1] - 1)
-        elif action == 'Left':
-            new_pos[0] = max(0, new_pos[0] - 1)
-        elif action == 'Right':
-            new_pos[0] = min(self.width - 1, new_pos[0] + 1)
+        if action == 'turn_left':
+            dirs = ['Up', 'Left', 'Down', 'Right']
+            self.agent_facing = dirs[(dirs.index(self.agent_facing) + 1) % 4]
+        elif action == 'turn_right':
+            dirs = ['Up', 'Right', 'Down', 'Left']
+            self.agent_facing = dirs[(dirs.index(self.agent_facing) + 1) % 4]
+        elif action == 'move_forward':
+            if self.agent_facing == 'Up':
+                new_pos[1] = min(self.height - 1, new_pos[1] + 1)
+            elif self.agent_facing == 'Down':
+                new_pos[1] = max(0, new_pos[1] - 1)
+            elif self.agent_facing == 'Left':
+                new_pos[0] = max(0, new_pos[0] - 1)
+            elif self.agent_facing == 'Right':
+                new_pos[0] = min(self.width - 1, new_pos[0] + 1)
 
         if tuple(new_pos) in self.walls:
             self.score -= 5
@@ -87,14 +148,12 @@ class VisualGridHuntGame:
             self.agent_pos = new_pos
 
         tuple_pos = tuple(self.agent_pos)
-        if tuple_pos in self.food_positions:
+        if action == 'suck' and tuple_pos in self.food_positions:
             self.food_positions.remove(tuple_pos)
             self.score += 20
-            
-        # --- MODIFICATION: Step 2.3 Modifying Action Execution ---
+
         if tuple_pos in self.toxic_traps:
-            self.score -= 15  # Decrement score by 15 points
-        # ---------------------------------------------------------
+            self.score -= 15
 
         for op in self.opponents:
             move = random.choice(['Up', 'Down', 'Left', 'Right', 'Stay'])
@@ -124,6 +183,9 @@ class GridGameGUI:
 
         self.env = VisualGridHuntGame(width=width, height=height, num_food=num_food, num_opponents=num_opponents,
                                       custom_walls=walls)
+                                      
+        # Initialize the agent (Change this to ModelBasedAgent() to see Step 1.3)
+        self.agent = SimpleReflexAgent()
 
         # Dynamically calculate cell size so the total canvas fits nicely within a 600x600 window ceiling
         max_canvas_dim = 600
@@ -168,22 +230,14 @@ class GridGameGUI:
             y1 = (self.env.height - 1 - fy) * self.cell_size + offset
             self.canvas.create_oval(x1, y1, x1 + self.cell_size * 0.5, y1 + self.cell_size * 0.5, fill="#f59e0b",
                                     outline="#d97706")
-            
-        # --- MODIFICATION: Step 2.3 Visual Rendering ---
-        # Render custom purple shapes for toxic traps
+
         for tx, ty in self.env.toxic_traps:
-            offset = self.cell_size * 0.2
+            offset = self.cell_size * 0.25
             x1 = tx * self.cell_size + offset
             y1 = (self.env.height - 1 - ty) * self.cell_size + offset
-            # Creating a purple diamond polygon
-            self.canvas.create_polygon(
-                x1 + self.cell_size * 0.3, y1,
-                x1 + self.cell_size * 0.6, y1 + self.cell_size * 0.3,
-                x1 + self.cell_size * 0.3, y1 + self.cell_size * 0.6,
-                x1, y1 + self.cell_size * 0.3,
-                fill="purple", outline="black"
-            )
-        # -----------------------------------------------
+            cx = x1 + self.cell_size * 0.25
+            cy = y1 + self.cell_size * 0.25
+            self.canvas.create_polygon(cx, y1, x1 + self.cell_size * 0.5, cy, cx, y1 + self.cell_size * 0.5, x1, cy, fill="#9c27b0", outline="#7b1fa2")
 
         for ox, oy in self.env.opponents:
             offset = self.cell_size * 0.2
@@ -198,13 +252,24 @@ class GridGameGUI:
         y1 = (self.env.height - 1 - ay) * self.cell_size + offset
         self.canvas.create_oval(x1, y1, x1 + self.cell_size * 0.7, y1 + self.cell_size * 0.7, fill="#000066",
                                 outline="#1e3a8a")
+                                
+        # Draw facing direction indicator
+        cx = x1 + self.cell_size * 0.35
+        cy = y1 + self.cell_size * 0.35
+        dx, dy = 0, 0
+        if self.env.agent_facing == 'Up': dy = -self.cell_size * 0.35
+        elif self.env.agent_facing == 'Down': dy = self.cell_size * 0.35
+        elif self.env.agent_facing == 'Left': dx = -self.cell_size * 0.35
+        elif self.env.agent_facing == 'Right': dx = self.cell_size * 0.35
+        self.canvas.create_line(cx, cy, cx + dx, cy + dy, fill="white", width=2)
 
     def run_loop(self):
         self.btn.config(state="disabled")
 
         def step():
             if not self.env.is_done():
-                action = random.choice(['Up', 'Down', 'Left', 'Right'])
+                percept = self.env.get_percept()
+                action = self.agent.sense_and_act(percept)
                 self.env.execute_action(action)
 
                 self.draw_grid()
