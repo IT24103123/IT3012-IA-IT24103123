@@ -50,18 +50,22 @@ class VisualGridHuntGame:
         self.steps = 0
         self.collision = False
 
-    def get_percept(self) -> dict:
+  def get_percept(self) -> dict:
+        ax, ay = self.agent_pos
+        
+        # Check immediate adjacent cells for walls or map boundaries
+        wall_up = (ax, ay + 1) in self.walls or ay + 1 >= self.height
+        wall_down = (ax, ay - 1) in self.walls or ay - 1 < 0
+        wall_left = (ax - 1, ay) in self.walls or ax - 1 < 0
+        wall_right = (ax + 1, ay) in self.walls or ax + 1 >= self.width
+        
         return {
-            'agent_pos': list(self.agent_pos),
-            'opponent_positions': [list(op) for op in self.opponents],
-            'smells_food': tuple(self.agent_pos) in self.food_positions,
-            # --- MODIFICATION: Step 2.2 Updating the Perception Subsystem ---
-            'smells_toxin': tuple(self.agent_pos) in self.toxic_traps,
-            # ----------------------------------------------------------------
-            'hit_wall': tuple(self.agent_pos) in self.walls,
-            'collision': self.collision,
-            'score': self.score,
-            'remaining_food': len(self.food_positions)
+            'food_here': tuple(self.agent_pos) in self.food_positions,
+            'wall_Up': wall_up,
+            'wall_Down': wall_down,
+            'wall_Left': wall_left,
+            'wall_Right': wall_right,
+            'score': self.score
         }
 
     def execute_action(self, action: str):
